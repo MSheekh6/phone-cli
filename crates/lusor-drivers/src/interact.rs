@@ -59,6 +59,9 @@ pub struct InteractElement {
     pub id: Option<String>,
     /// Native widget class name.
     pub class: String,
+    /// Whether this element is a scrollable container.
+    #[serde(default)]
+    pub scrollable: bool,
     /// Current control value if reported.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub value: Option<String>,
@@ -96,6 +99,7 @@ impl InteractElement {
             desc: node.content_desc.clone(),
             id: node.resource_id.clone(),
             class: node.class_name.clone(),
+            scrollable: node.flags.scrollable,
             value: None,
             range: node.range,
             checked: node.flags.checked,
@@ -3169,8 +3173,42 @@ mod tests {
             selected: None,
             disabled: None,
             focused: None,
+            scrollable: false,
             clickable: false,
         }
+    }
+
+    #[test]
+    fn structured_node_scrollable_flag_is_preserved() {
+        let mut node = StructuredNode::default();
+        node.flags.scrollable = true;
+
+        let snapshot = SnapshotScreen {
+            seq: 1,
+            size: None,
+            app: None,
+            elements: vec![InteractElement::from_structured_node(&node)],
+            formatted: None,
+        };
+        let encoded = serde_json::to_string(&snapshot).expect("serialize snapshot");
+        let restored: SnapshotScreen =
+            serde_json::from_str(&encoded).expect("deserialize snapshot");
+
+        assert!(restored.elements[0].scrollable);
+    }
+
+    #[test]
+    fn snapshot_without_scrollable_field_deserializes_as_not_scrollable() {
+        let snapshot: SnapshotScreen = serde_json::from_value(serde_json::json!({
+            "seq": 1,
+            "elements": [{
+                "frame": [0, 672, 1080, 1665],
+                "class": "android.widget.ScrollView"
+            }]
+        }))
+        .expect("deserialize snapshot without scrollable");
+
+        assert!(!snapshot.elements[0].scrollable);
     }
 
     #[test]
@@ -4937,6 +4975,7 @@ mod tests {
                     selected: None,
                     disabled: None,
                     focused: None,
+                    scrollable: false,
                     clickable: true,
                 }],
                 formatted: None,

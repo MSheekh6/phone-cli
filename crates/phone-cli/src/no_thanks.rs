@@ -2197,6 +2197,7 @@ mod tests {
             selected: None,
             disabled: None,
             focused: None,
+            scrollable: false,
             clickable: false,
         }
     }

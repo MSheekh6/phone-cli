@@ -4069,6 +4069,7 @@ fn parse_legacy_snapshot_json(
             selected: item.get("selected").and_then(Value::as_bool),
             disabled: item.get("disabled").and_then(Value::as_bool),
             focused: item.get("focused").and_then(Value::as_bool),
+            scrollable: false,
             clickable: false,
         });
     }
@@ -4462,6 +4463,7 @@ mod tests {
                     selected: None,
                     disabled: None,
                     focused: None,
+                    scrollable: false,
                     clickable: false,
                 },
                 InteractElement {
@@ -4477,6 +4479,7 @@ mod tests {
                     selected: Some(true),
                     disabled: None,
                     focused: None,
+                    scrollable: false,
                     clickable: true,
                 },
             ],

@@ -1341,6 +1341,7 @@ mod tests {
             selected: None,
             disabled: None,
             focused: None,
+            scrollable: false,
             clickable,
         }
     }
@@ -2210,6 +2211,7 @@ mod tests {
             selected: None,
             disabled: None,
             focused: None,
+            scrollable: false,
             clickable: false,
         });
         for (idx, el) in elements.iter_mut().enumerate() {
@@ -2271,6 +2273,7 @@ mod tests {
                 id: None,
                 value: None,
                 frame,
+                scrollable: false,
                 clickable: false,
                 checked: None,
                 disabled: None,
@@ -2419,6 +2422,7 @@ mod tests {
             id: id.map(str::to_string),
             value: None,
             frame: [0, 0, 100, 40],
+            scrollable: false,
             clickable: false,
             checked: None,
             disabled,
@@ -2477,6 +2481,7 @@ mod tests {
             id: id.map(str::to_string),
             value: None,
             frame,
+            scrollable: false,
             clickable: false,
             checked: None,
             disabled: None,

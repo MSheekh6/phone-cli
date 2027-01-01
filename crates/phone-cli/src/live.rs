@@ -4568,6 +4568,7 @@ mod tests {
                     selected: None,
                     disabled: Some(false),
                     focused: Some(true),
+                    scrollable: false,
                     clickable: true,
                 }],
                 formatted: None,
