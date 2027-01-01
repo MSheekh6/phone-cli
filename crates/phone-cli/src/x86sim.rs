@@ -1295,6 +1295,7 @@ fn build_x86sim_element(
         selected,
         disabled,
         focused,
+        scrollable: false,
         clickable,
     })
 }
@@ -1415,6 +1416,7 @@ fn parse_text_snapshot_line(line: &str) -> Option<(String, InteractElement)> {
             selected: None,
             disabled: None,
             focused: None,
+            scrollable: false,
             clickable: false,
         },
     ))

@@ -500,6 +500,54 @@ pub fn scroll_points_for_direction(
     swipe_points_for_direction(finger_dir, screen, amount)
 }
 
+fn scroll_points_for_cached_android_container(
+    direction: Direction,
+    screen: ScreenSize,
+    amount: f64,
+    platform: Platform,
+    snapshot: Option<&SnapshotScreen>,
+) -> Option<(Point, Point)> {
+    if platform != Platform::Android || !matches!(direction, Direction::Up | Direction::Down) {
+        return None;
+    }
+
+    let screen_width = i32::try_from(screen.width).unwrap_or(i32::MAX);
+    let screen_height = i32::try_from(screen.height).unwrap_or(i32::MAX);
+    let frame = snapshot?
+        .elements
+        .iter()
+        .filter(|element| element.scrollable)
+        .filter_map(|element| {
+            let [x, y, width, height] = element.frame;
+            let left = x.clamp(0, screen_width);
+            let top = y.clamp(0, screen_height);
+            let right = x.saturating_add(width).clamp(0, screen_width);
+            let bottom = y.saturating_add(height).clamp(0, screen_height);
+            let width = right.saturating_sub(left);
+            let height = bottom.saturating_sub(top);
+            (width >= 10 && height >= 10).then_some(([left, top, width, height], width, height))
+        })
+        .max_by_key(|(_, width, height)| i64::from(*width) * i64::from(*height))
+        .map(|(frame, _, _)| frame)?;
+
+    let [x, y, width, height] = frame;
+    let (start, end) = scroll_points_for_direction(
+        direction,
+        ScreenSize::new(u32::try_from(width).ok()?, u32::try_from(height).ok()?),
+        amount,
+    );
+    Some((
+        Point {
+            x: start.x.saturating_add(x),
+            y: start.y.saturating_add(y),
+        },
+        Point {
+            x: end.x.saturating_add(x),
+            y: end.y.saturating_add(y),
+        },
+    ))
+}
+
 /// Gap kept between a scroll and the top edge of the on-screen keyboard.
 const KEYBOARD_MARGIN_PX: i32 = 16;
 /// Shortest vertical scroll worth sending above the keyboard.
@@ -6106,7 +6154,14 @@ pub fn execute_engine_scroll_with_humanize<B: InteractBackend>(
     humanize: bool,
 ) -> Result<CommandOutput, CliError> {
     let screen = gesture_screen_size(engine);
-    let (mut start, mut end) = scroll_points_for_direction(direction, screen, amount);
+    let (mut start, mut end) = scroll_points_for_cached_android_container(
+        direction,
+        screen,
+        amount,
+        engine.platform(),
+        engine.active_snapshot(),
+    )
+    .unwrap_or_else(|| scroll_points_for_direction(direction, screen, amount));
     if let Some(keyboard) = engine.backend_mut().soft_keyboard_frame() {
         (start, end) =
             scroll_points_above_keyboard(start, end, screen, keyboard).ok_or_else(|| {
@@ -6818,6 +6873,74 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
 
+    fn snapshot_with_scrollable_frame(frame: Frame, scrollable: bool) -> SnapshotScreen {
+        SnapshotScreen {
+            seq: 1,
+            size: Some(ScreenSize::new(1080, 2400)),
+            app: Some("com.example.app".to_string()),
+            elements: vec![InteractElement {
+                r#ref: Some("e0".to_string()),
+                frame,
+                text: None,
+                desc: None,
+                id: None,
+                class: "android.widget.ScrollView".to_string(),
+                scrollable,
+                value: None,
+                range: None,
+                checked: None,
+                selected: None,
+                disabled: None,
+                focused: None,
+                clickable: false,
+            }],
+            formatted: None,
+        }
+    }
+
+    #[test]
+    fn vertical_android_scroll_points_use_cached_scrollable_bounds() {
+        let screen = ScreenSize::new(1080, 2400);
+        let snapshot = snapshot_with_scrollable_frame([0, 672, 1080, 1665], true);
+
+        for direction in [Direction::Up, Direction::Down] {
+            let (start, end) = scroll_points_for_cached_android_container(
+                direction,
+                screen,
+                0.65,
+                Platform::Android,
+                Some(&snapshot),
+            )
+            .expect("cached scrollable frame should produce points");
+
+            assert!((672..=2337).contains(&start.y));
+            assert!((672..=2337).contains(&end.y));
+        }
+    }
+
+    #[test]
+    fn vertical_android_scroll_without_cached_bounds_falls_back_to_display_points() {
+        let screen = ScreenSize::new(1080, 2400);
+        let no_scrollable = snapshot_with_scrollable_frame([0, 672, 1080, 1665], false);
+
+        for snapshot in [None, Some(&no_scrollable)] {
+            let points = scroll_points_for_cached_android_container(
+                Direction::Up,
+                screen,
+                0.6,
+                Platform::Android,
+                snapshot,
+            )
+            .unwrap_or_else(|| scroll_points_for_direction(Direction::Up, screen, 0.6));
+
+            assert_eq!(
+                points,
+                scroll_points_for_direction(Direction::Up, screen, 0.6)
+            );
+            assert_eq!(points.0.y, 480);
+        }
+    }
+
     struct RecordingBackend {
         platform: Platform,
         taps: Arc<AtomicUsize>,
@@ -6849,6 +6972,7 @@ mod tests {
                     selected: None,
                     disabled: Some(false),
                     focused: Some(true),
+                    scrollable: false,
                     clickable: true,
                 }],
                 formatted: None,
